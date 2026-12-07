@@ -18,7 +18,9 @@ COPY requirements.txt /requirements.txt
 RUN pip wheel --no-cache-dir --wheel-dir=/wheels -r /requirements.txt
 
 FROM ${PYTHON_IMAGE}
+# The upgrade picks up Debian security fixes newer than the pinned base image.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl gdal-bin inotify-tools jq memcached nginx supervisor unzip \
     && rm -rf /var/lib/apt/lists/*
