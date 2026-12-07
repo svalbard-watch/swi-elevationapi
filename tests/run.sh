@@ -24,7 +24,13 @@ run_prepare() {
   local dir="$1" url="$2"; shift 2
   out="$(env DATA_DIR="$dir" OTD_URL_SVALBARD="$url" "$@" "$PREPARE" 2>&1)"; rc=$?
 }
-expect_out() { if echo "$out" | grep -q "$2"; then ok "$1"; else ko "$1" "$out"; fi; }
+# run_step <step> <data_dir> <url> [VAR=value...]: like run_prepare, for one step
+run_step() {
+  local step="$1" dir="$2" url="$3"; shift 3
+  out="$(env DATA_DIR="$dir" OTD_URL_SVALBARD="$url" "$@" "$PREPARE" "$step" 2>&1)"; rc=$?
+}
+# A here-string, not a pipe: with pipefail, `echo | grep -q` can fail when grep exits first.
+expect_out() { if grep -q "$2" <<<"$out"; then ok "$1"; else ko "$1" "$out"; fi; }
 gets() { grep -c "GET /dtm.zip" "$work/http.log" || true; }
 fixture() { python3 /tests/make_fixture.py "$@"; }
 start_http() {
@@ -97,6 +103,51 @@ check "several rasters fail" test "$rc" -ne 0
 expect_out "several rasters explain why" "expected one raster"
 run_prepare "$d" "$BASE/dtm.zip?v=two" OTD_SOURCE_FILE_SVALBARD=S0_DTM20.tif
 check "source_file selects one raster" test "$rc" -eq 0
+
+echo "steps"
+fixture 123 "$work/srv/dtm.zip"
+d="$work/d5"
+run_step bogus "$d" "$BASE/dtm.zip?v=s"
+check "unknown step fails" test "$rc" -ne 0
+expect_out "unknown step explains why" "unknown step 'bogus' (all|download|prepare)"
+run_prepare "$d" "$BASE/dtm.zip?v=s" MANIFEST=/nonexistent.json
+check "missing manifest fails" test "$rc" -ne 0
+expect_out "missing manifest explains why" "manifest /nonexistent.json not found"
+run_step prepare "$d" "$BASE/dtm.zip?v=s"
+check "prepare before download fails" test "$rc" -ne 0
+expect_out "prepare before download explains why" "nothing to prepare, run the download step first"
+run_step download "$d" "$BASE/dtm.zip?v=s"
+check "download step exits 0" test "$rc" -eq 0
+check "download step keeps the archive" test -f "$d/.tmp/svalbard/source.zip"
+check "download step prepares nothing" test ! -e "$d/svalbard"
+before="$(gets)"
+run_step download "$d" "$BASE/dtm.zip?v=s"
+expect_out "second download is skipped" "archive already downloaded"
+check "second download fetches nothing" test "$(gets)" = "$before"
+run_step prepare "$d" "$BASE/dtm.zip?v=s"
+check "prepare step exits 0" test "$rc" -eq 0
+check "prepare step writes dtm.tif and .ready" test -f "$d/svalbard/dtm.tif" -a -f "$d/svalbard/.ready"
+check "prepare step downloads nothing" test "$(gets)" = "$before"
+check ".ready records the url" test "$(jq -r .url "$d/svalbard/.ready")" = "$BASE/dtm.zip?v=s"
+
+echo "housekeeping"
+mkdir -p "$d/retired-model"
+run_prepare "$d" "$BASE/dtm.zip?v=s" PRUNE=1
+expect_out "PRUNE reports what it removes" "pruning retired-model"
+check "PRUNE removes datasets not in the manifest" test ! -e "$d/retired-model"
+check "PRUNE keeps the listed dataset" test -f "$d/svalbard/dtm.tif"
+mkdir -p "$d/retired-model"
+run_prepare "$d" "$BASE/dtm.zip?v=s"
+check "without PRUNE other datasets stay" test -d "$d/retired-model"
+# A run killed between the two renames leaves .old-<name> and no <name>
+mv "$d/svalbard" "$d/.old-svalbard"
+run_prepare "$d" "$BASE/dtm.zip?v=s"
+check "interrupted swap: the old data is put back" test -f "$d/svalbard/dtm.tif" -a ! -e "$d/.old-svalbard"
+expect_out "interrupted swap: nothing to rebuild" "Skipping (up to date)"
+# ... or both, when the new one was already in place
+mkdir "$d/.old-svalbard"
+run_prepare "$d" "$BASE/dtm.zip?v=s"
+check "interrupted swap: a stale .old copy is removed" test ! -e "$d/.old-svalbard" -a -f "$d/svalbard/dtm.tif"
 
 echo "offline"
 fixture 123 "$work/srv/dtm.zip"
