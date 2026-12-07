@@ -23,6 +23,11 @@ jobs:
           from_manifest="$(jq -r '.datasets[].name' datasets.json | sort)"
           diff <(echo "$from_config") <(echo "$from_manifest")
 
+      # shellcheck is preinstalled on the runner. Warnings and errors only: the remaining
+      # info/style notes are deliberate (ASCII-only header names, trap-only functions).
+      - name: Lint the shell scripts
+        run: shellcheck -S warning prepare-data.sh tests/run.sh
+
       - name: Build image (no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
