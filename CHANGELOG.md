@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.3](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.2...1.0.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **docker:** upgrade OS packages in the runtime image ([7ab791b](https://github.com/svalbard-watch/swi-elevationapi/commit/7ab791bfab8f7af9156f95c7026626238764946c))
+
 ## [1.0.2](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.1...1.0.2) (2026-11-22)
 
 
