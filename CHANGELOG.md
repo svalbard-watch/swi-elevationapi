@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.4](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.3...1.0.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **docker:** rebuild the image for OS security fixes ([1203dc9](https://github.com/svalbard-watch/swi-elevationapi/commit/1203dc904226bf6ff2e5b2754cef25d9c2aad29e))
+* **docker:** rebuild the image for OS security fixes ([4ff60da](https://github.com/svalbard-watch/swi-elevationapi/commit/4ff60da08c34713923bffa8da1cc2a5aadeabc3c))
+
 ## [1.0.3](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.2...1.0.3) (2026-12-07)
 
 
