@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.5](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.4...1.0.5) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** bump regex ([#35](https://github.com/svalbard-watch/swi-elevationapi/issues/35)) ([f9dc698](https://github.com/svalbard-watch/swi-elevationapi/commit/f9dc6987f21cb75e0fea151d079dc6d0b2be951f))
+
 ## [1.0.4](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.3...1.0.4) (2026-12-09)
 
 
