@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.7](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.6...1.0.7) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** bump the weekly-deps group with 2 updates ([#39](https://github.com/svalbard-watch/swi-elevationapi/issues/39)) ([28d9b6d](https://github.com/svalbard-watch/swi-elevationapi/commit/28d9b6d4d4fe1394a029728163d783da8efd75e6))
+* **nginx:** log requests without query, referrer or user agent ([38ea49d](https://github.com/svalbard-watch/swi-elevationapi/commit/38ea49d4e4a9bd47cf2208482413f3b95a69bb5c))
+* **nginx:** log requests without query, referrer or user agent ([f36badc](https://github.com/svalbard-watch/swi-elevationapi/commit/f36badc4cae6f22eb8b1ea5f2818fb619e56e425))
+
 ## [1.0.6](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.5...1.0.6) (2026-12-21)
 
 
