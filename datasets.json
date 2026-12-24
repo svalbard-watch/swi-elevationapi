@@ -3,6 +3,7 @@
     {
       "name": "svalbard",
       "url": "https://public.data.npolar.no/kartdata/S0_Terrengmodell/Mosaikk/NP_S0_DTM20.zip",
+      "sha256": "9385ac1436fd3d685b030b94002793b6a5ab6aa679d4858b0617adefcd36e78d",
       "creation_options": [
         "-co", "TILED=YES",
         "-co", "BLOCKXSIZE=256",

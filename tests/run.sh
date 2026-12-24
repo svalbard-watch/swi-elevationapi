@@ -104,6 +104,33 @@ expect_out "several rasters explain why" "expected one raster"
 run_prepare "$d" "$BASE/dtm.zip?v=two" OTD_SOURCE_FILE_SVALBARD=S0_DTM20.tif
 check "source_file selects one raster" test "$rc" -eq 0
 
+echo "checksum"
+fixture 123 "$work/srv/dtm.zip"
+good="$(sha256sum "$work/srv/dtm.zip" | cut -d' ' -f1)"
+bad="$(printf '0%.0s' $(seq 64))"
+d="$work/d6"
+run_prepare "$d" "$BASE/dtm.zip?v=sum" OTD_SHA256_SVALBARD="$bad"
+check "another checksum fails" test "$rc" -ne 0
+expect_out "another checksum explains why" "SHA-256 is $good, expected $bad"
+check "another checksum leaves no dataset and no archive" test ! -e "$d/svalbard" -a ! -e "$d/.tmp/svalbard/source.zip"
+run_prepare "$d" "$BASE/dtm.zip?v=sum"
+check "an url without a checksum is prepared" test "$rc" -eq 0
+expect_out "an url without a checksum is reported" "no checksum known for this url"
+run_prepare "$d" "$BASE/dtm.zip?v=sum" OTD_SHA256_SVALBARD="$good"
+expect_out "unchecked data is rebuilt when a checksum is added" "not checked against this checksum"
+expect_out "the right checksum passes" "checksum ok"
+check ".ready records the checksum" test "$(jq -r .sha256 "$d/svalbard/.ready")" = "$good"
+fixture 200 "$work/srv/dtm.zip"; touch -d '+2 hour' "$work/srv/dtm.zip"
+before="$(gets)"
+run_prepare "$d" "$BASE/dtm.zip?v=sum" OTD_SHA256_SVALBARD="$good"
+expect_out "checked data is kept when the upstream file changes" "Skipping (up to date, checksum known)"
+check "checked data is not downloaded again" test "$(gets)" = "$before"
+run_prepare "$d" "$BASE/dtm.zip?v=sum" OTD_SHA256_SVALBARD="$good" FORCE_REPREPARE=1
+check "a changed upstream file fails a rebuild" test "$rc" -ne 0
+check "the prepared data stays" test -f "$d/svalbard/dtm.tif" -a -f "$d/svalbard/.ready"
+check "every dataset of the image has a checksum" \
+  jq -e 'all(.datasets[]; (.sha256 // "") | test("^[0-9a-f]{64}$"))' /opt/datasets.json
+
 echo "steps"
 fixture 123 "$work/srv/dtm.zip"
 d="$work/d5"

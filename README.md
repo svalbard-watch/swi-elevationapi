@@ -58,7 +58,8 @@ services:
 
 - A restart of the container does not run it again. It re-runs when the service is recreated (for example a new image tag).
 - `per_replica: false` plus an exclusive `flock` on `/data/.prepare.lock` guarantee a single preparation even with several replicas sharing the volume. A second runner waits, sees the finished data and skips.
-- Each dataset directory holds `dtm.tif` and a `.ready` file with the fingerprint (url, GDAL options, source file and the script's `PREP_VERSION`) and the upstream `ETag` / size / `Last-Modified`. The data is rebuilt when any of them changes, so a new upstream file, a changed option or a new `PREP_VERSION` is picked up automatically. If the upstream is unreachable, the existing data is kept.
+- Each dataset directory holds `dtm.tif` and a `.ready` file with the fingerprint (url, GDAL options, source file and the script's `PREP_VERSION`) and the upstream `ETag` / size / `Last-Modified`. The data is rebuilt when any of them changes, so a changed option or a new `PREP_VERSION` is picked up automatically. If the upstream is unreachable, the existing data is kept.
+- `sha256` in `datasets.json` is the checksum of the archive. An archive that differs is deleted before it is unpacked, and the script stops with an error. Prepared data that passed the check is kept when the upstream file changes. NPI publishes no checksum, so this one was computed from the file downloaded on 25 December 2026 (last changed by NPI on 27 October 2023): it shows that the file has not changed since, not that NPI vouches for it.
 - The new data is built in `/data/.tmp` and swapped in with a rename, so a crash never leaves a half-written dataset.
 
 Run it by hand (a single step: `download` or `prepare`; `FORCE_REPREPARE=1` forces a rebuild, `PRUNE=1` removes datasets that are no longer in the manifest):
@@ -71,11 +72,12 @@ docker compose run --rm --no-deps --entrypoint /opt/prepare-data.sh elevation_ap
 
 ### Adding or changing a dataset
 
-1. Add an entry to `datasets.json` (`name`, `url`, `creation_options`, optional `source_file` when the archive has several rasters).
+1. Add an entry to `datasets.json` (`name`, `url`, `sha256`, `creation_options`, optional `source_file` when the archive has several rasters).
+   When NPI publishes a new version, check it, then put its checksum (`sha256sum <file>.zip`) here: the service keeps the old model until then.
 2. Add the same `name` to `config.yaml` with `path: /data/<name>/`.
 3. Release. The next deployment prepares only the new dataset.
 
-For development a different archive can be used with `OTD_URL_<NAME>` (and `OTD_SOURCE_FILE_<NAME>`), for example the 50 m model:
+For development a different archive can be used with `OTD_URL_<NAME>` (and `OTD_SOURCE_FILE_<NAME>`; the checksum is then not checked unless `OTD_SHA256_<NAME>` is set), for example the 50 m model:
 
 ```bash
 OTD_URL_SVALBARD=https://public.data.npolar.no/kartdata/S0_Terrengmodell/Mosaikk/NP_S0_DTM50.zip docker compose up --build
