@@ -8,12 +8,16 @@
 #
 # A dataset is rebuilt when its fingerprint (url, GDAL options, source file, PREP_VERSION)
 # or its upstream file (ETag / size / Last-Modified) differs from what `.ready` records.
+# With a `sha256` in the manifest, the archive must match it before it is unpacked, and prepared
+# data that was checked against it is kept whatever happens upstream.
 # Environment:
 #   DATA_DIR            output directory, shared volume (default /data)
 #   MANIFEST            dataset manifest (default /opt/datasets.json)
 #   FORCE_REPREPARE=1   rebuild every dataset
 #   PRUNE=1             remove dataset directories that are no longer in the manifest
 #   OTD_URL_<NAME>      override the download url of dataset <NAME> (upper case, "-" as "_")
+#                       (not checked against the manifest's sha256, which is for the manifest's url)
+#   OTD_SHA256_<NAME>   the checksum to check instead
 #   OTD_SOURCE_FILE_<NAME>  override its source_file
 set -euo pipefail
 
@@ -51,8 +55,8 @@ remote_signature() {
 }
 
 download_dataset() {
-  local name="$1" url="$2" tmp="$3"
-  if [ -f "$tmp/source.done" ] && [ "$(cat "$tmp/source.done")" = "$url" ]; then
+  local name="$1" url="$2" sha256="$3" tmp="$4" actual
+  if [ -f "$tmp/source.done" ] && [ "$(cat "$tmp/source.done")" = "$url $sha256" ]; then
     log "$name: archive already downloaded"
     return
   fi
@@ -60,8 +64,15 @@ download_dataset() {
   log "$name: downloading $url"
   curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -C - \
     -o "$tmp/source.zip" "$url"
+  if [ -n "$sha256" ]; then
+    actual="$(sha256sum "$tmp/source.zip" | cut -d' ' -f1)"
+    [ "$actual" = "$sha256" ] || { rm -f "$tmp/source.zip"; die "$name: the archive's SHA-256 is $actual, expected $sha256"; }
+    log "$name: checksum ok"
+  else
+    log "$name: no checksum known for this url, archive not checked"
+  fi
   unzip -tq "$tmp/source.zip" >/dev/null || { rm -f "$tmp/source.zip"; die "$name: downloaded archive is corrupt"; }
-  echo "$url" >"$tmp/source.done"
+  echo "$url $sha256" >"$tmp/source.done"
 }
 
 convert_dataset() {
@@ -91,9 +102,11 @@ convert_dataset() {
 }
 
 prepare_dataset() {
-  local name="$1" url="$2" source_file="$3" options="$4"
+  local name="$1" url="$2" sha256="$3" source_file="$4" options="$5"
   local upper="${name^^}"; upper="${upper//-/_}"
-  local url_var="OTD_URL_$upper" file_var="OTD_SOURCE_FILE_$upper"
+  local url_var="OTD_URL_$upper" file_var="OTD_SOURCE_FILE_$upper" sha_var="OTD_SHA256_$upper"
+  [ -z "${!url_var:-}" ] || sha256=""  # the manifest's checksum is for the manifest's url
+  sha256="${!sha_var:-$sha256}"
   url="${!url_var:-$url}"
   source_file="${!file_var:-$source_file}"
 
@@ -103,19 +116,27 @@ prepare_dataset() {
   remote="$(remote_signature "$url")"
 
   if [ "${FORCE_REPREPARE:-0}" != "1" ] && [ "$STEP" != "prepare" ] && [ -f "$dir/.ready" ] && [ -f "$dir/dtm.tif" ]; then
-    local ready_fp ready_remote
+    local ready_fp ready_remote ready_sha256
     ready_fp="$(jq -r '.fingerprint' "$dir/.ready")"
     ready_remote="$(jq -r '.source_signature' "$dir/.ready")"
+    ready_sha256="$(jq -r '.sha256 // ""' "$dir/.ready")"
     if [ "$ready_fp" = "$fingerprint" ]; then
+      if [ -n "$sha256" ] && [ "$ready_sha256" = "$sha256" ]; then
+        log "$name: Skipping (up to date, checksum known)"
+        return
+      fi
       if [ -z "$remote" ]; then
         log "$name: Skipping (upstream unreachable, keeping the prepared data)"
         return
       fi
-      if [ "$ready_remote" = "$remote" ]; then
+      if [ -n "$sha256" ]; then
+        log "$name: the prepared data was not checked against this checksum, rebuilding"
+      elif [ "$ready_remote" = "$remote" ]; then
         log "$name: Skipping (up to date)"
         return
+      else
+        log "$name: upstream file changed ($ready_remote -> $remote)"
       fi
-      log "$name: upstream file changed ($ready_remote -> $remote)"
     else
       log "$name: configuration changed, rebuilding"
     fi
@@ -123,16 +144,16 @@ prepare_dataset() {
 
   mkdir -p "$tmp"
   if [ "$STEP" != "prepare" ]; then
-    download_dataset "$name" "$url" "$tmp"
+    download_dataset "$name" "$url" "$sha256" "$tmp"
   fi
   if [ "$STEP" = "download" ]; then
     return
   fi
   convert_dataset "$name" "$source_file" "$options" "$tmp"
 
-  jq -n --arg fp "$fingerprint" --arg sig "$remote" --arg url "$url" --arg pv "$PREP_VERSION" \
+  jq -n --arg fp "$fingerprint" --arg sig "$remote" --arg url "$url" --arg pv "$PREP_VERSION" --arg sha "$sha256" \
     --arg gdal "$(gdal_translate --version | head -n1)" --arg at "$(date -u +%FT%TZ)" \
-    '{fingerprint: $fp, source_signature: $sig, url: $url, prep_version: $pv, gdal: $gdal, prepared_at: $at}' \
+    '{fingerprint: $fp, source_signature: $sig, url: $url, sha256: $sha, prep_version: $pv, gdal: $gdal, prepared_at: $at}' \
     >"$tmp/out/.ready"
 
   # Swap the new directory in; .ready travels with it, so it only exists once the data is complete.
@@ -152,11 +173,12 @@ for old in "$DATA_DIR"/.old-*; do
 done
 
 declare -a names=()
-while IFS=$'\t' read -r name url source_file options; do
+while IFS=$'\t' read -r name url sha256 source_file options; do
   names+=("$name")
+  [ "$sha256" = "-" ] && sha256=""
   [ "$source_file" = "-" ] && source_file=""  # `read` collapses empty tab-separated fields
-  prepare_dataset "$name" "$url" "$source_file" "$options"
-done < <(jq -r '.datasets[] | [.name, .url, (.source_file // "-"), (.creation_options | join(" "))] | @tsv' "$MANIFEST")
+  prepare_dataset "$name" "$url" "$sha256" "$source_file" "$options"
+done < <(jq -r '.datasets[] | [.name, .url, (.sha256 // "-"), (.source_file // "-"), (.creation_options | join(" "))] | @tsv' "$MANIFEST")
 
 if [ "${PRUNE:-0}" = "1" ]; then
   for dir in "$DATA_DIR"/*/; do
