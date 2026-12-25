@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.8](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.7...1.0.8) (2026-12-25)
+
+
+### Bug Fixes
+
+* check the terrain archive against a known checksum ([25c5b7e](https://github.com/svalbard-watch/swi-elevationapi/commit/25c5b7ecb195728e5e3695daefed23e9edaa84ee))
+* verify the terrain data before using it ([ad13571](https://github.com/svalbard-watch/swi-elevationapi/commit/ad13571ca0a4c639b4989345bd7907a425a2337d))
+
 ## [1.0.7](https://github.com/svalbard-watch/swi-elevationapi/compare/1.0.6...1.0.7) (2026-12-21)
 
 
